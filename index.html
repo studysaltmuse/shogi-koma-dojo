@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f7f0df">
+<meta name="color-scheme" content="light">
+<title>将棋駒道場 — 駒の動き稽古</title>
+<meta name="description" content="将棋の駒の動きを、盤の上で触って覚える道場。まなぶ・稽古（10問）・駒帖の印集め、成り駒と味方・敵の駒がある盤面まで。">
+<style>
+:root{
+  --paper:#f7f0df; --surface:#fffaf0; --ink:#2b2118; --muted:#6d5c48;
+  --wood:#e9c98f; --wood-line:#8a6a3b; --shu:#c0392b; --green:#33523f;
+  --gold:#b8860b; --outline:#d8c9a8; --ok:#2e7d4f; --ng:#c0392b;
+  --radius:12px;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--paper);color:var(--ink);
+  font-family:"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;line-height:1.6}
+h1,h2,.serif{font-family:"Hiragino Mincho ProN","Noto Serif JP",serif}
+.wrap{max-width:880px;margin:0 auto;padding:20px 16px 96px}
+header{text-align:center;padding:18px 0 6px}
+header h1{font-size:2rem;margin:0;letter-spacing:.14em}
+header p{color:var(--muted);margin:6px 0 0;font-size:.95rem}
+.stats{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin:16px 0 4px}
+.stat{background:var(--surface);border:1px solid var(--outline);border-radius:var(--radius);
+  padding:8px 16px;text-align:center;min-width:104px}
+.stat .num{font-size:1.3rem;font-weight:700;font-variant-numeric:tabular-nums}
+.stat .cap{font-size:.75rem;color:var(--muted)}
+.tabs{display:flex;gap:8px;justify-content:center;margin:18px 0;flex-wrap:wrap}
+.tab{min-height:48px;padding:10px 22px;border-radius:999px;border:1px solid var(--wood-line);
+  background:var(--surface);color:var(--ink);font-size:1rem;cursor:pointer}
+.tab[aria-selected="true"]{background:var(--green);color:#fff;border-color:var(--green)}
+button:focus-visible,a:focus-visible{outline:3px solid var(--shu);outline-offset:2px}
+.panel{display:none}
+.panel.on{display:block}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 250px;gap:20px;align-items:start}
+@media(max-width:720px){.layout{grid-template-columns:1fr}}
+.board{background:var(--wood);border:3px solid var(--wood-line);border-radius:8px;
+  padding:10px;box-shadow:0 10px 24px rgba(60,40,10,.22),0 2px 6px rgba(60,40,10,.18);
+  max-width:520px;margin:0 auto;width:100%}
+.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:0}
+.cell{aspect-ratio:1;border:1px solid var(--wood-line);background:transparent;position:relative;
+  padding:0;cursor:pointer;font:inherit;display:flex;align-items:center;justify-content:center}
+.cell:disabled{cursor:default}
+.cell .dot{width:26%;height:26%;border-radius:50%;background:rgba(51,82,63,.55);pointer-events:none}
+.cell.sel{background:rgba(51,82,63,.28)}
+.cell.sel::after{content:"●";color:var(--green);font-size:1.1rem;pointer-events:none}
+.cell.hit{background:rgba(46,125,79,.4)}
+.cell.miss{box-shadow:inset 0 0 0 3px var(--ng)}
+.cell.extra{background:rgba(192,57,43,.35)}
+.cell.extra::after{content:"✕";color:var(--ng);font-weight:700;pointer-events:none}
+.piece{width:82%;height:92%;background:linear-gradient(160deg,#fdf3d8,#f0d9a8);
+  clip-path:polygon(50% 0,100% 22%,88% 100%,12% 100%,0 22%);
+  display:flex;align-items:center;justify-content:center;pointer-events:none;
+  font-family:"Hiragino Mincho ProN","Noto Serif JP",serif;font-weight:700;
+  font-size:clamp(1.1rem,5.4vw,1.7rem);color:var(--ink);padding-top:12%}
+.piece.promoted{color:var(--shu)}
+.piece.own,.piece.enemy{width:64%;height:74%;font-size:clamp(.8rem,4vw,1.15rem)}
+.piece.enemy{transform:rotate(180deg);background:linear-gradient(160deg,#e8ddc8,#d9c69c)}
+.side{background:var(--surface);border:1px solid var(--outline);border-radius:var(--radius);padding:16px}
+.side h2{margin:0 0 8px;font-size:1.15rem}
+.side p{margin:6px 0;font-size:.93rem}
+.piece-picker{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.pick{min-width:52px;min-height:52px;border-radius:8px;border:1px solid var(--wood-line);
+  background:var(--surface);font-family:"Hiragino Mincho ProN","Noto Serif JP",serif;
+  font-size:1.15rem;font-weight:700;cursor:pointer;padding:6px}
+.pick[aria-pressed="true"]{background:var(--wood)}
+.pick.promoted{color:var(--shu)}
+.pick:disabled{opacity:.38;cursor:not-allowed}
+.tier-row{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.tier{min-height:48px;padding:8px 16px;border-radius:999px;border:1px solid var(--wood-line);
+  background:var(--surface);cursor:pointer;font-size:.95rem}
+.tier[aria-pressed="true"]{background:var(--shu);color:#fff;border-color:var(--shu)}
+.tier:disabled{opacity:.45;cursor:not-allowed}
+.primary{min-height:52px;width:100%;border:none;border-radius:var(--radius);
+  background:var(--green);color:#fff;font-size:1.05rem;font-weight:700;cursor:pointer;margin-top:12px}
+.primary:disabled{opacity:.5;cursor:not-allowed}
+.ghost{min-height:48px;width:100%;border-radius:var(--radius);border:1px solid var(--wood-line);
+  background:transparent;cursor:pointer;margin-top:8px;font-size:.95rem}
+.msg{min-height:3.2em;font-size:.95rem}
+.msg .good{color:var(--ok);font-weight:700}
+.msg .bad{color:var(--ng);font-weight:700}
+.progress{font-variant-numeric:tabular-nums;color:var(--muted);font-size:.9rem}
+.collection{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.koma-card{background:var(--surface);border:1px solid var(--outline);border-radius:var(--radius);
+  padding:14px;text-align:center}
+.koma-card .piece{width:64px;height:72px;margin:0 auto;font-size:1.6rem}
+.koma-card h3{margin:8px 0 2px;font-size:1rem}
+.koma-card p{margin:2px 0;font-size:.85rem;color:var(--muted);font-variant-numeric:tabular-nums}
+.stars{color:var(--gold);letter-spacing:.2em;font-size:1.05rem}
+.stars .off{color:var(--outline)}
+.locked{opacity:.55}
+footer{text-align:center;color:var(--muted);font-size:.85rem;margin-top:36px}
+footer a{color:var(--green);display:inline-block;padding:14px 8px;min-height:48px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>将棋駒道場</h1>
+  <p>駒の動きを、盤の上で触って覚える道場。動けるマスを全部選んで答え合わせ。</p>
+  <div class="stats" aria-label="記録">
+    <div class="stat"><div class="num" id="statRank">—</div><div class="cap">位</div></div>
+    <div class="stat"><div class="num" id="statCorrect">0</div><div class="cap">正解の合計</div></div>
+    <div class="stat"><div class="num" id="statStreak">0</div><div class="cap">最長連続正解</div></div>
+    <div class="stat"><div class="num" id="statStars">0</div><div class="cap">駒帖の印</div></div>
+  </div>
+</header>
+
+<nav class="tabs" role="tablist" aria-label="道場の部屋">
+  <button class="tab" role="tab" id="tab-learn" aria-selected="true" data-mode="learn">まなぶ</button>
+  <button class="tab" role="tab" id="tab-quiz" aria-selected="false" data-mode="quiz">稽古（10問）</button>
+  <button class="tab" role="tab" id="tab-book" aria-selected="false" data-mode="book">駒帖</button>
+</nav>
+
+<section class="panel on" id="panel-learn" aria-labelledby="tab-learn">
+  <div class="layout">
+    <div class="board" aria-label="稽古盤"><div class="grid" id="learnGrid"></div></div>
+    <div class="side">
+      <h2>駒を選ぶ</h2>
+      <div class="piece-picker" id="learnPicker"></div>
+      <h2 id="learnName" class="serif">歩</h2>
+      <p id="learnDesc"></p>
+      <p id="learnPromote"></p>
+      <p class="progress" id="learnRecord"></p>
+    </div>
+  </div>
+</section>
+
+<section class="panel" id="panel-quiz" aria-labelledby="tab-quiz">
+  <div class="layout">
+    <div class="board" aria-label="稽古盤"><div class="grid" id="quizGrid"></div></div>
+    <div class="side">
+      <h2>稽古</h2>
+      <div class="tier-row" id="tierRow" role="group" aria-label="難しさ"></div>
+      <p class="progress" id="quizProgress">まだ始まっていません</p>
+      <p class="msg" id="quizMsg">難しさを選んで「稽古を始める」を押してください。盤の駒が動けるマスを全部選ぶのが課題です。味方の駒（上向き）のマスには動けず、敵の駒（下向き）は取れます。</p>
+      <button class="primary" id="quizMain">稽古を始める</button>
+      <button class="ghost" id="quizClear" hidden>選択を全部外す</button>
+    </div>
+  </div>
+</section>
+
+<section class="panel" id="panel-book" aria-labelledby="tab-book">
+  <p>駒ごとに正解を重ねると印（★）が増えます。3回で★1つ、8回で★2つ、15回で★3つ。成り駒は上級の解放で駒帖に現れます。</p>
+  <div class="collection" id="collection"></div>
+</section>
+
+<footer>
+  <a href="https://studysaltmuse.github.io/">工房ハブへ戻る</a>
+</footer>
+</div>
+
+<script>
+"use strict";
+/*CORE-START*/
+const SIZE = 7;
+const GOLD_STEPS = [[-1,-1],[0,-1],[1,-1],[-1,0],[1,0],[0,1]];
+const PIECES = [
+  {id:"fu",    kanji:"歩", name:"歩（ふ）",       steps:[[0,-1]], slides:[], promotesTo:"to",
+   desc:"前に1マスだけ進みます。将棋でいちばん数が多い駒で、敵陣に入ると「と」に成ります。"},
+  {id:"kyo",   kanji:"香", name:"香車（きょうしゃ）", steps:[], slides:[[0,-1]], promotesTo:"narikyo",
+   desc:"前に何マスでも進めますが、横や後ろには動けません。真っすぐ突き進む槍のような駒です。"},
+  {id:"kei",   kanji:"桂", name:"桂馬（けいま）",   steps:[[-1,-2],[1,-2]], slides:[], promotesTo:"narikei",
+   desc:"前に2マス・横に1マス、駒を飛び越えて跳ねます。跳べるのは桂馬だけです。"},
+  {id:"gin",   kanji:"銀", name:"銀将（ぎんしょう）", steps:[[-1,-1],[0,-1],[1,-1],[-1,1],[1,1]], slides:[], promotesTo:"narigin",
+   desc:"斜め4方向と前に1マス。後ろと真横には動けないので、引くときは斜め後ろへ。"},
+  {id:"kin",   kanji:"金", name:"金将（きんしょう）", steps:GOLD_STEPS, slides:[], promotesTo:null,
+   desc:"斜め後ろ以外の6方向へ1マス。守りの要で、成った駒の多くは金の動きになります。"},
+  {id:"kaku",  kanji:"角", name:"角行（かくぎょう）", steps:[], slides:[[-1,-1],[1,-1],[-1,1],[1,1]], promotesTo:"uma",
+   desc:"斜め4方向に何マスでも。盤の端から端まで届く大駒です。"},
+  {id:"hisha", kanji:"飛", name:"飛車（ひしゃ）",   steps:[], slides:[[0,-1],[0,1],[-1,0],[1,0]], promotesTo:"ryu",
+   desc:"縦横4方向に何マスでも。攻めの主役で、成ると「龍」になります。"},
+  {id:"gyoku", kanji:"玉", name:"玉将（ぎょくしょう）", steps:[[-1,-1],[0,-1],[1,-1],[-1,0],[1,0],[-1,1],[0,1],[1,1]], slides:[], promotesTo:null,
+   desc:"全方向へ1マス。この駒を取られたら負けなので、囲って守ります。"},
+  {id:"to",       kanji:"と",   name:"と金（ときん）",   steps:GOLD_STEPS, slides:[], promoted:true, base:"fu",
+   desc:"歩が成った姿。金の動きになります。"},
+  {id:"narikyo",  kanji:"成香", name:"成香（なりきょう）", steps:GOLD_STEPS, slides:[], promoted:true, base:"kyo",
+   desc:"香車が成った姿。金の動きになります。"},
+  {id:"narikei",  kanji:"成桂", name:"成桂（なりけい）", steps:GOLD_STEPS, slides:[], promoted:true, base:"kei",
+   desc:"桂馬が成った姿。金の動きになります。"},
+  {id:"narigin",  kanji:"成銀", name:"成銀（なりぎん）", steps:GOLD_STEPS, slides:[], promoted:true, base:"gin",
+   desc:"銀将が成った姿。金の動きになります。"},
+  {id:"uma", kanji:"馬", name:"龍馬（りゅうめ）", steps:[[0,-1],[0,1],[-1,0],[1,0]],
+   slides:[[-1,-1],[1,-1],[-1,1],[1,1]], promoted:true, base:"kaku",
+   desc:"角が成った姿。斜めに何マスでも＋縦横1マス。死角がほぼ消えます。"},
+  {id:"ryu", kanji:"龍", name:"龍王（りゅうおう）", steps:[[-1,-1],[1,-1],[-1,1],[1,1]],
+   slides:[[0,-1],[0,1],[-1,0],[1,0]], promoted:true, base:"hisha",
+   desc:"飛車が成った姿。縦横に何マスでも＋斜め1マス。将棋最強の駒です。"}
+];
+const PIECE_BY_ID = {};
+for (const p of PIECES) PIECE_BY_ID[p.id] = p;
+const RANKS = [[0,"見習い"],[10,"駒拾い"],[25,"盤上の友"],[50,"駒さばき"],[90,"道場の常連"],[140,"駒の達人"]];
+function rankFor(totalCorrect){
+  let r = RANKS[0][1];
+  for (const [need,name] of RANKS) if (totalCorrect >= need) r = name;
+  return r;
+}
+function starsFor(correct){
+  if (correct >= 15) return 3;
+  if (correct >= 8) return 2;
+  if (correct >= 3) return 1;
+  return 0;
+}
+function tierUnlocked(tier, totalCorrect){
+  if (tier <= 1) return true;
+  if (tier === 2) return totalCorrect >= 10;
+  return totalCorrect >= 25;
+}
+// blockers: { "x,y": "own" | "enemy" } — own squares are not movable and block slides;
+// enemy squares are capturable and block slides beyond them.
+function movesFor(piece, x, y, blockers){
+  const out = [];
+  const seen = new Set();
+  const add = (nx, ny) => {
+    const k = nx + "," + ny;
+    if (!seen.has(k)) { seen.add(k); out.push([nx, ny]); }
+  };
+  for (const [dx, dy] of piece.steps){
+    const nx = x + dx, ny = y + dy;
+    if (nx < 0 || ny < 0 || nx >= SIZE || ny >= SIZE) continue;
+    if (blockers[nx + "," + ny] === "own") continue;
+    add(nx, ny);
+  }
+  for (const [dx, dy] of piece.slides){
+    let nx = x + dx, ny = y + dy;
+    while (nx >= 0 && ny >= 0 && nx < SIZE && ny < SIZE){
+      const b = blockers[nx + "," + ny];
+      if (b === "own") break;
+      add(nx, ny);
+      if (b === "enemy") break;
+      nx += dx; ny += dy;
+    }
+  }
+  return out;
+}
+function clampInt(v, lo, hi){
+  v = Math.floor(Number(v));
+  if (!Number.isFinite(v)) return lo;
+  return Math.min(hi, Math.max(lo, v));
+}
+function sanitizeState(raw){
+  const s = { per:{}, totalCorrect:0, totalAnswered:0, bestStreak:0, tier:1 };
+  if (!raw || typeof raw !== "object") return s;
+  if (raw.per && typeof raw.per === "object"){
+    for (const p of PIECES){
+      const r = raw.per[p.id];
+      if (r && typeof r === "object"){
+        const a = clampInt(r.a, 0, 100000);
+        const c = Math.min(a, clampInt(r.c, 0, 100000));
+        if (a > 0) s.per[p.id] = { a, c };
+      }
+    }
+  }
+  s.totalAnswered = clampInt(raw.totalAnswered, 0, 1000000);
+  s.totalCorrect = Math.min(s.totalAnswered, clampInt(raw.totalCorrect, 0, 1000000));
+  s.bestStreak = clampInt(raw.bestStreak, 0, 100000);
+  s.tier = clampInt(raw.tier, 1, 3);
+  if (!tierUnlocked(s.tier, s.totalCorrect)) s.tier = 1;
+  return s;
+}
+/*CORE-END*/
+
+const SAVE_KEY = "shogi-koma-dojo-v1";
+let state = load();
+function load(){
+  try { return sanitizeState(JSON.parse(localStorage.getItem(SAVE_KEY) || "null")); }
+  catch(e){ return sanitizeState(null); }
+}
+function save(){
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); }
+  catch(e){ showMsg("記録を保存できませんでした。ブラウザの保存容量を確認してください。", true); }
+}
+const $ = id => document.getElementById(id);
+const key = (x,y) => x + "," + y;
+
+function renderStats(){
+  $("statRank").textContent = rankFor(state.totalCorrect);
+  $("statCorrect").textContent = state.totalCorrect;
+  $("statStreak").textContent = state.bestStreak;
+  let stars = 0;
+  for (const p of PIECES) stars += starsFor((state.per[p.id] || {}).c || 0);
+  $("statStars").textContent = stars + " / " + (PIECES.length * 3);
+}
+
+/* ---------- tabs ---------- */
+document.querySelectorAll(".tab").forEach(tab => {
+  tab.addEventListener("click", () => {
+    document.querySelectorAll(".tab").forEach(t => t.setAttribute("aria-selected", t === tab ? "true" : "false"));
+    document.querySelectorAll(".panel").forEach(p => p.classList.remove("on"));
+    $("panel-" + tab.dataset.mode).classList.add("on");
+    if (tab.dataset.mode === "book") renderBook();
+  });
+});
+
+/* ---------- learn ---------- */
+let learnId = "fu";
+function buildGrid(el, onCell){
+  el.innerHTML = "";
+  const cells = [];
+  for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++){
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "cell"; b.dataset.x = x; b.dataset.y = y;
+    b.setAttribute("aria-label", (x+1) + "列" + (y+1) + "行目");
+    if (onCell) b.addEventListener("click", () => onCell(x, y));
+    el.appendChild(b); cells.push(b);
+  }
+  return cells;
+}
+function pieceEl(piece, cls){
+  const d = document.createElement("div");
+  d.className = "piece" + (piece.promoted ? " promoted" : "") + (cls ? " " + cls : "");
+  d.textContent = piece.kanji;
+  d.setAttribute("aria-hidden", "true");
+  return d;
+}
+const learnCells = buildGrid($("learnGrid"), null);
+function renderLearn(){
+  const piece = PIECE_BY_ID[learnId];
+  const cx = 3, cy = 3;
+  const moves = new Set(movesFor(piece, cx, cy, {}).map(([x,y]) => key(x,y)));
+  for (const c of learnCells){
+    const x = +c.dataset.x, y = +c.dataset.y;
+    c.innerHTML = ""; c.className = "cell"; c.disabled = true;
+    if (x === cx && y === cy) c.appendChild(pieceEl(piece));
+    else if (moves.has(key(x,y))){
+      const d = document.createElement("div"); d.className = "dot"; c.appendChild(d);
+    }
+  }
+  document.querySelectorAll("#learnPicker .pick").forEach(b =>
+    b.setAttribute("aria-pressed", b.dataset.id === learnId ? "true" : "false"));
+  $("learnName").textContent = piece.name;
+  $("learnDesc").textContent = piece.desc;
+  $("learnPromote").textContent = piece.promotesTo
+    ? "敵陣（相手側3段）に入ると「" + PIECE_BY_ID[piece.promotesTo].kanji + "」に成れます。"
+    : (piece.promoted ? "成り駒です。元の駒には戻れません。" : "この駒は成りません。");
+  const r = state.per[piece.id];
+  $("learnRecord").textContent = r
+    ? "稽古の記録: " + r.a + "問中" + r.c + "問正解（印 " + starsFor(r.c) + "つ）"
+    : "稽古の記録: まだありません";
+}
+function renderLearnPicker(){
+  const picker = $("learnPicker");
+  picker.innerHTML = "";
+  for (const p of PIECES){
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "pick" + (p.promoted ? " promoted" : "");
+    b.dataset.id = p.id; b.textContent = p.kanji;
+    b.setAttribute("aria-label", p.name);
+    if (p.promoted && !tierUnlocked(3, state.totalCorrect)){
+      b.disabled = true;
+      b.title = "上級の解放（正解25回）で開きます";
+    }
+    b.addEventListener("click", () => { learnId = p.id; renderLearn(); });
+    picker.appendChild(b);
+  }
+}
+
+/* ---------- quiz ---------- */
+const TIERS = [
+  { tier:1, label:"初級", note:"駒だけの盤" },
+  { tier:2, label:"中級", note:"味方・敵の駒あり（正解10回で解放）" },
+  { tier:3, label:"上級", note:"成り駒も出題（正解25回で解放）" }
+];
+let quiz = null; // {tier, q, score, streak, piece, x, y, blockers, answer:Set, selected:Set, phase}
+const quizCells = buildGrid($("quizGrid"), onQuizCell);
+
+function renderTiers(){
+  const row = $("tierRow");
+  row.innerHTML = "";
+  for (const t of TIERS){
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "tier"; b.textContent = t.label;
+    b.setAttribute("aria-pressed", state.tier === t.tier ? "true" : "false");
+    if (!tierUnlocked(t.tier, state.totalCorrect)){
+      b.disabled = true; b.title = t.note;
+      b.textContent = t.label + "（未解放）";
+    }
+    b.addEventListener("click", () => { state.tier = t.tier; save(); renderTiers(); });
+    row.appendChild(b);
+  }
+}
+function showMsg(html, isError){
+  $("quizMsg").innerHTML = isError ? '<span class="bad">' + html + "</span>" : html;
+}
+function pickPiece(tier){
+  const pool = PIECES.filter(p => !p.promoted || tier >= 3);
+  const weights = pool.map(p => {
+    const r = state.per[p.id] || { a:0, c:0 };
+    return 1 + (r.a - r.c) * 2 + (r.a === 0 ? 1 : 0);
+  });
+  let total = weights.reduce((a,b) => a+b, 0);
+  let roll = Math.random() * total;
+  for (let i = 0; i < pool.length; i++){ roll -= weights[i]; if (roll <= 0) return pool[i]; }
+  return pool[pool.length - 1];
+}
+function makeQuestion(tier){
+  for (let attempt = 0; attempt < 200; attempt++){
+    const piece = pickPiece(tier);
+    const x = Math.floor(Math.random() * SIZE);
+    const y = Math.floor(Math.random() * SIZE);
+    const open = movesFor(piece, x, y, {});
+    if (open.length === 0) continue;
+    const blockers = {};
+    if (tier >= 2){
+      const spots = open.slice().sort(() => Math.random() - 0.5);
+      const n = Math.min(spots.length, 1 + Math.floor(Math.random() * 3));
+      for (let i = 0; i < n; i++)
+        blockers[key(spots[i][0], spots[i][1])] = Math.random() < 0.5 ? "own" : "enemy";
+    }
+    const answer = movesFor(piece, x, y, blockers);
+    if (answer.length === 0) continue;
+    if (tier >= 2 && answer.length === open.length &&
+        !Object.values(blockers).includes("own")) continue; // blocker must matter
+    return { piece, x, y, blockers, answer: new Set(answer.map(([a,b]) => key(a,b))) };
+  }
+  const piece = PIECE_BY_ID.fu;
+  return { piece, x:3, y:3, blockers:{}, answer:new Set([key(3,2)]) };
+}
+function startQuiz(){
+  quiz = { tier: state.tier, q:0, score:0, streak:0, phase:"idle" };
+  nextQuestion();
+}
+function nextQuestion(){
+  const made = makeQuestion(quiz.tier);
+  Object.assign(quiz, made, { selected:new Set(), phase:"answering" });
+  quiz.q++;
+  $("quizProgress").textContent = quiz.q + " / 10問目 ・ ここまで " + quiz.score + "問正解";
+  showMsg("「" + quiz.piece.name + "」が動けるマスを全部選んでください。" +
+    (quiz.tier >= 2 ? "上向きの小さい駒は味方、下向きは敵です。" : ""));
+  $("quizMain").textContent = "答え合わせ";
+  $("quizClear").hidden = false;
+  renderQuizBoard();
+}
+function renderQuizBoard(reveal){
+  for (const c of quizCells){
+    const x = +c.dataset.x, y = +c.dataset.y, k = key(x,y);
+    c.innerHTML = ""; c.className = "cell";
+    c.disabled = !quiz || quiz.phase !== "answering" || (x === quiz.x && y === quiz.y) || !!quiz.blockers[k];
+    if (quiz && x === quiz.x && y === quiz.y){ c.appendChild(pieceEl(quiz.piece)); continue; }
+    if (quiz && quiz.blockers[k]){
+      const dummy = quiz.blockers[k] === "own" ? PIECE_BY_ID.kin : PIECE_BY_ID.gin;
+      c.appendChild(pieceEl(dummy, quiz.blockers[k]));
+      c.setAttribute("aria-label", (quiz.blockers[k] === "own" ? "味方の駒" : "敵の駒"));
+      continue;
+    }
+    c.setAttribute("aria-label", (x+1) + "列" + (y+1) + "行目");
+    if (!quiz) continue;
+    const selected = quiz.selected.has(k), answer = quiz.answer.has(k);
+    if (reveal){
+      if (selected && answer) c.classList.add("hit");
+      else if (!selected && answer) c.classList.add("miss");
+      else if (selected && !answer) c.classList.add("extra");
+    } else if (selected) c.classList.add("sel");
+    c.setAttribute("aria-pressed", selected ? "true" : "false");
+  }
+}
+function onQuizCell(x, y){
+  if (!quiz || quiz.phase !== "answering") return;
+  const k = key(x,y);
+  if (quiz.selected.has(k)) quiz.selected.delete(k); else quiz.selected.add(k);
+  renderQuizBoard();
+}
+function gradeQuiz(){
+  const ok = quiz.selected.size === quiz.answer.size &&
+    [...quiz.answer].every(k => quiz.selected.has(k));
+  quiz.phase = "revealed";
+  const r = state.per[quiz.piece.id] || { a:0, c:0 };
+  r.a++; if (ok) r.c++;
+  state.per[quiz.piece.id] = r;
+  state.totalAnswered++;
+  if (ok){
+    state.totalCorrect++; quiz.score++; quiz.streak++;
+    if (quiz.streak > state.bestStreak) state.bestStreak = quiz.streak;
+  } else quiz.streak = 0;
+  save(); renderStats(); renderTiers(); renderLearnPicker();
+  const missed = [...quiz.answer].filter(k => !quiz.selected.has(k)).length;
+  const extra = [...quiz.selected].filter(k => !quiz.answer.has(k)).length;
+  showMsg(ok
+    ? '<span class="good">正解。</span>「' + quiz.piece.name + "」の動き、その通りです。" +
+      (starsFor(r.c) > starsFor(r.c - 1) ? "駒帖の印が増えました（★" + starsFor(r.c) + "）。" : "")
+    : '<span class="bad">惜しい。</span>' +
+      (missed ? "選び忘れが" + missed + "マス（赤枠）。" : "") +
+      (extra ? "動けないマスを" + extra + "マス選んでいます（✕）。" : "") +
+      quiz.piece.desc);
+  $("quizProgress").textContent = quiz.q + " / 10問目 ・ ここまで " + quiz.score + "問正解";
+  $("quizMain").textContent = quiz.q >= 10 ? "結果を見る" : "次の問題";
+  $("quizClear").hidden = true;
+  renderQuizBoard(true);
+}
+function finishQuiz(){
+  const score = quiz.score;
+  quiz = null;
+  $("quizProgress").textContent = "稽古おわり";
+  showMsg("10問中 <strong>" + score + "問正解</strong>。" +
+    (score === 10 ? "完璧です。次の難しさに挑んでみてください。" :
+     score >= 7 ? "よく覚えています。間違えた駒は「まなぶ」で見直せます。" :
+     "駒帖で印の少ない駒を「まなぶ」で確かめてから、もう一度どうぞ。") +
+    " 位は「" + rankFor(state.totalCorrect) + "」です。");
+  $("quizMain").textContent = "もう一度稽古する";
+  renderQuizBoard();
+}
+$("quizMain").addEventListener("click", () => {
+  if (!quiz) startQuiz();
+  else if (quiz.phase === "answering") gradeQuiz();
+  else if (quiz.q >= 10) finishQuiz();
+  else nextQuestion();
+});
+$("quizClear").addEventListener("click", () => {
+  if (quiz && quiz.phase === "answering"){ quiz.selected.clear(); renderQuizBoard(); }
+});
+
+/* ---------- book ---------- */
+function renderBook(){
+  const el = $("collection");
+  el.innerHTML = "";
+  for (const p of PIECES){
+    const r = state.per[p.id] || { a:0, c:0 };
+    const stars = starsFor(r.c);
+    const locked = p.promoted && !tierUnlocked(3, state.totalCorrect);
+    const card = document.createElement("div");
+    card.className = "koma-card" + (locked ? " locked" : "");
+    card.appendChild(pieceEl(p));
+    const h = document.createElement("h3"); h.textContent = p.name; card.appendChild(h);
+    const st = document.createElement("div"); st.className = "stars";
+    st.setAttribute("aria-label", "印" + stars + "つ");
+    st.innerHTML = "★".repeat(stars) + '<span class="off">' + "★".repeat(3 - stars) + "</span>";
+    card.appendChild(st);
+    const info = document.createElement("p");
+    info.textContent = locked ? "上級の解放で現れます"
+      : r.a ? r.a + "問中" + r.c + "問正解" : "まだ稽古していません";
+    card.appendChild(info);
+    el.appendChild(card);
+  }
+}
+
+renderStats();
+renderLearnPicker();
+renderLearn();
+renderTiers();
+renderQuizBoard();
+</script>
+<script src="https://studysaltmuse.github.io/rating.js" defer></script>
+</body>
+</html>
